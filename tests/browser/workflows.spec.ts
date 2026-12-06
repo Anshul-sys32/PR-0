@@ -83,13 +83,17 @@ test("agent workflow creates and runs a task, with grouped navigation at desktop
   await page.goto("/");
   await page.getByLabel("Active workspace").selectOption(projectId);
   await expect(page.locator(".topbar-title small")).toHaveText("Agent workflow workspace");
-  await expect(page.getByLabel("Model provider")).toHaveValue("ollama");
   await page.locator(".composer-options summary").click();
+  await page.getByRole("button", { name: /Privacy & fallback/ }).click();
   await expect(page.getByLabel("Free-only mode")).toBeChecked();
   await page.getByLabel("Local-only mode").check();
   await expect(page.getByLabel("Local-only mode")).toBeChecked();
   await page.getByLabel("Local-only mode").uncheck();
+  await page.getByRole("button", { name: "Back to task options" }).click();
+  await page.getByRole("button", { name: /Model & provider/ }).click();
+  await expect(page.getByLabel("Model provider")).toHaveValue("ollama");
   await page.getByLabel("Model provider").selectOption("mock");
+  await page.locator(".composer-options summary").click();
 
   await page.getByRole("textbox", { name: "Development task" }).fill("Explain the `workspace` and **report** one useful next step");
   await page.getByRole("button", { name: "Create task" }).click();
@@ -98,11 +102,19 @@ test("agent workflow creates and runs a task, with grouped navigation at desktop
   await expect(page.getByText("Task ready — run it when you are ready.")).toBeVisible();
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByText("Task completed with mock / mock.")).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Hide activity" }).click();
+  await expect(page.getByRole("region", { name: "Task plan and execution queue" })).toBeHidden();
+  await page.getByRole("button", { name: /^Activity/ }).click();
+  await expect(page.getByRole("region", { name: "Task plan and execution queue" })).toBeVisible();
 
   await page.getByRole("button", { name: "Plans & tasks", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Plans & tasks" })).toBeVisible();
   await page.getByRole("button", { name: "Files", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Files" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Search workspace files" })).toBeHidden();
+  await page.getByRole("button", { name: "Open file search" }).click();
+  await expect(page.getByRole("textbox", { name: "Search workspace files" })).toBeVisible();
+  await page.getByRole("button", { name: "Close file search" }).click();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Collapse navigation" }).click();
   await expect(page.getByRole("button", { name: "Expand navigation" })).toBeVisible();
@@ -116,7 +128,12 @@ test("agent workflow creates and runs a task, with grouped navigation at desktop
     if (width <= 800) {
       await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
       await page.getByRole("button", { name: "Open navigation" }).click();
+      await expect(page.getByRole("heading", { name: "Workspace navigation" })).toBeVisible();
+      await expect(page.locator(".workspace-main")).toBeHidden();
+      await page.getByRole("button", { name: /^Build/ }).click();
       await expect(page.getByRole("navigation", { name: "Build" })).toBeVisible();
+      await page.getByRole("button", { name: "Back to navigation categories" }).click();
+      await page.getByRole("button", { name: /^Build/ }).click();
       await page.getByRole("button", { name: "Terminal", exact: true }).click();
       await expect(page.getByRole("heading", { level: 2, name: "Terminal" })).toBeVisible();
     }
