@@ -13,6 +13,23 @@ class ScriptedModel implements ModelAdapter {
 }
 
 describe("agent tool loop", () => {
+  it("pauses for a preference before dispatching a mixed file write", async () => {
+    const model = new ScriptedModel([{ content: "", toolCalls: [
+      { id: "write", name: "filesystem.write", input: { path: "example.txt", content: "change" } },
+      { id: "ask", name: "preferences.ask", input: { question: "Which layout do you prefer?" } }
+    ], finishReason: "tool_calls", usage: {} }]);
+    const task: AgentTask = { id: "task-preference", projectId: "project-1", title: "Clarify", description: "Choose a layout", role: "frontend", dependencies: [], acceptanceCriteria: [], status: "running", priority: 0, createdAt: new Date().toISOString() };
+    const calls: string[] = [];
+    const result = await new AgentExecutor(model).execute(task, {
+      systemPrompt: "Ask first",
+      tools: ["filesystem.write", "preferences.ask"].map(name => ({ name, description: name, parameters: {}, inputSchema: { parse: (value: unknown) => value } })),
+      executeTool: async (name, input) => { calls.push(name); return input; }
+    });
+    expect(calls).toEqual(["preferences.ask"]);
+    expect(result.status).toBe("blocked");
+    expect(result.summary).toContain("Which layout do you prefer?");
+    expect(model.requests).toHaveLength(1);
+  });
   it("validates and dispatches tools, then gives the result back to the model", async () => {
     const model = new ScriptedModel([
       { content: "", toolCalls: [{ id: "read-1", name: "filesystem.read", input: { path: "README.md" } }], finishReason: "tool_calls", usage: { inputTokens: 5, outputTokens: 2 } },
