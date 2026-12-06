@@ -13,7 +13,7 @@ export const rememberPreferenceSchema = preferenceIdentitySchema.extend({
   value: preferenceValueSchema.shape.value,
   evidence: z.string().trim().min(1).max(500)
 }).strict();
-export const preferenceQuestionSchema = z.object({ question: z.string().trim().min(5).max(500) }).strict();
+export const preferenceQuestionSchema = z.object({ question: z.string().trim().min(5).max(500), preference: preferenceIdentitySchema.extend({ choices: z.array(preferenceValueSchema.shape.value).min(2).max(6) }).optional() }).strict();
 type Identity = z.infer<typeof preferenceIdentitySchema>;
 type Settings = z.infer<typeof preferenceSettingsSchema>;
 type Preference = Identity & { value: string; source: "user" | "automatic" | "agent"; createdAt: string; updatedAt: string };
@@ -28,7 +28,7 @@ const sensitive = (value: string) => containsCredentialLikeValue(value)
   || /\b\d{9,}\b/.test(value)
   || /https?:\/\/[^\s/]+:[^\s/]+@/i.test(value);
 const temporary = /\b(?:for (?:this|the current|today.s|one) (?:task|project|run|file|session|conversation|example|request)|just this once|only this time|temporarily|do not (?:save|remember)|don.t (?:save|remember))\b/i;
-const explicit = /^(?:please\s+)?(?:i (?:now |generally |usually )?(?:prefer|like|want)|my (?:preferred|usual|default) [^:]{1,55} (?:is|are)|my preference is|from now on[, :]*|always|remember (?:that )?i (?:prefer|like|want))\s+(.+)$/i;
+const explicit = /^(?:please\s+)?(?:i (?:(?:now |generally |usually |always )?(?:prefer|like)|(?:generally |usually |always )want)|my (?:preferred|usual|default) [^:]{1,55} (?:is|are)|my preference is|from now on[, :]*|always|remember (?:that )?i (?:prefer|like))\s+(.+)$/i;
 const clean = (value: string) => value.trim().replace(/[.!]+$/, "").trim();
 
 // Restrict automatic extraction to direct, durable statements. Code blocks,
@@ -75,6 +75,9 @@ export class PreferenceStore {
       CREATE TABLE IF NOT EXISTS user_preference_sources (
         task_id TEXT PRIMARY KEY, revision INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS user_preference_questions (
+        conversation_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, category TEXT NOT NULL, key TEXT NOT NULL, choices TEXT NOT NULL
+      );
     `);
   }
   private state(): State {
@@ -94,6 +97,7 @@ export class PreferenceStore {
     // Toggling capture invalidates old queued tasks, even after re-enabling.
     this.db.prepare("UPDATE user_preference_settings SET enabled = ?, share_hosted = ?, minimum_source_revision = ? WHERE id = 1")
       .run(Number(settings.enabled), Number(settings.shareWithHostedProviders), old.enabled === Number(settings.enabled) ? old.minimumSourceRevision : revision);
+    if (old.enabled !== Number(settings.enabled)) this.db.exec("DELETE FROM user_preference_questions");
     return this.settings();
   }
   list(): Preference[] {
@@ -127,16 +131,33 @@ export class PreferenceStore {
     return this.db.prepare("UPDATE user_preferences SET value = '', deleted = 1, revision = ?, updated_at = ? WHERE category = ? AND key = ? AND deleted = 0")
       .run(revision, new Date().toISOString(), category, key).changes > 0;
   }
-  capture(text: string, taskId?: string): void {
+  capture(text: string, taskId?: string, conversationId?: string): void {
     if (!this.settings().enabled) return;
     const revision = this.nextRevision();
     if (taskId) this.db.prepare("INSERT OR IGNORE INTO user_preference_sources VALUES (?, ?)").run(taskId, revision);
+    if (conversationId) {
+      const pending = this.db.prepare("SELECT category, key, choices FROM user_preference_questions WHERE conversation_id = ?").get(conversationId) as { category: Identity["category"]; key: string; choices: string } | undefined;
+      if (pending) {
+        this.db.prepare("DELETE FROM user_preference_questions WHERE conversation_id = ?").run(conversationId);
+        const choices = JSON.parse(pending.choices) as string[];
+        const matches = choices.filter(choice => clean(choice).toLowerCase() === clean(text).toLowerCase());
+        if (matches.length === 1 && !sensitive(matches[0]!)) this.write({ category: pending.category, key: pending.key }, matches[0]!, "automatic", revision);
+      }
+    }
     // Last explicit statement for a canonical key in this message wins.
     const candidates = new Map<string, { identity: Identity; value: string }>();
     for (const line of explicitPreferenceStatements(text)) {
       const value = clean(line.match(explicit)?.[1] ?? "");
-      const identity = classifyPreference(line);
-      if (identity && value.length > 0 && value.length <= 300 && !sensitive(value)) candidates.set(identity.category + "." + identity.key, { identity, value });
+      // Split coordinated clauses only if each has a different recognizable
+      // category/key. Otherwise preserve the full statement and its qualifiers.
+      const parts = value.split(/\s+(?:and|as well as)\s+/i).map(clean);
+      const identities = parts.map(classifyPreference);
+      const distinct = new Set(identities.map(identity => identity && identity.category + "." + identity.key));
+      const values = parts.length > 1 && identities.every(Boolean) && distinct.size === parts.length ? parts : [value];
+      for (const item of values) {
+        const identity = classifyPreference(item) ?? (values.length === 1 ? classifyPreference(line) : undefined);
+        if (identity && item.length > 0 && item.length <= 300 && !sensitive(item)) candidates.set(identity.category + "." + identity.key, { identity, value: item });
+      }
     }
     for (const { identity, value } of candidates.values()) this.write(identity, value, "automatic", revision);
   }
@@ -146,13 +167,25 @@ export class PreferenceStore {
     if (!state.enabled || !source || source.revision < state.minimumSourceRevision) return false;
     const { category, key, evidence, value } = rememberPreferenceSchema.parse(proposal);
     if (!explicitPreferenceStatements(originalUserText).includes(evidence) || !evidence.includes(value) || sensitive(evidence)) return false;
-    const canonical = classifyPreference(evidence);
+    const canonical = classifyPreference(value) ?? classifyPreference(evidence);
     const identity = canonical ?? { category, key };
     // Do not permit a model to invent preference text, and preserve the full
     // explicit statement when the automatic extractor already classified it.
-    const grounded = canonical ? clean(evidence.match(explicit)?.[1] ?? "") : value;
+    const grounded = canonical ? clean(value) : value;
     if (!grounded || grounded.length > 300) return false;
     return this.write(identity, grounded, "agent", source.revision);
+  }
+  ask(taskId: string, conversationId: string | undefined, input: z.infer<typeof preferenceQuestionSchema>): { question: string } {
+    const { question, preference } = preferenceQuestionSchema.parse(input);
+    if (!preference || !conversationId) return { question };
+    const state = this.state();
+    const source = this.db.prepare("SELECT revision FROM user_preference_sources WHERE task_id = ?").get(taskId) as { revision: number } | undefined;
+    const choices = preference.choices.map(clean);
+    if (!state.enabled || !source || source.revision < state.minimumSourceRevision || sensitive(question) || sensitive(preference.key)
+      || choices.some(choice => !choice || sensitive(choice)) || new Set(choices.map(choice => choice.toLowerCase())).size !== choices.length) return { question };
+    this.db.prepare("INSERT INTO user_preference_questions (conversation_id, task_id, category, key, choices) VALUES (?, ?, ?, ?, ?) ON CONFLICT(conversation_id) DO UPDATE SET task_id = excluded.task_id, category = excluded.category, key = excluded.key, choices = excluded.choices")
+      .run(conversationId, taskId, preference.category, preference.key, JSON.stringify(choices));
+    return { question: question + "\n\nOptions: " + choices.join(" · ") + "\nAn exact option reply will be saved as a lasting preference while automatic learning is enabled." };
   }
   context(query: string, hosted: boolean): string | undefined {
     const settings = this.settings();

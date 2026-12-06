@@ -87,7 +87,7 @@ export function UserPreferences({ api }: { api: Api }) {
           <div className="preference-entry-actions">{confirmKey === entry.key ? <><button className="secondary-button" disabled={busy} type="button" onClick={async () => { if (await mutate("/preferences/" + selected.id + "/" + encodeURIComponent(entry.key), { method: "DELETE" })) { setConfirmKey(undefined); if (draft?.key === entry.key) setDraft(undefined); } }}>Confirm delete</button><button className="secondary-button" disabled={busy} type="button" onClick={() => setConfirmKey(undefined)}>Cancel</button></> : <><button className="secondary-button" disabled={busy} type="button" onClick={() => { setDraft({ key: entry.key, value: entry.value, editing: true }); setConfirmKey(undefined); }}>Edit</button><button className="secondary-button" disabled={busy} type="button" onClick={() => setConfirmKey(entry.key)}>Delete</button></>}</div>
         </article>) : <div className="empty-state">No saved preferences in this category yet. You can add one or state a lasting preference while talking to PR-0.</div>}
       </section>}
-      <p className="empty-state">Example: “I prefer concise responses.” A later correction such as “I prefer detailed responses” updates the same preference. Export includes the current categorized profile, not conversation history.</p>
+      <p className="empty-state">Example: “I prefer concise responses.” A later correction such as “I prefer detailed responses” updates the same preference. Export includes the current categorized profile, not conversation history. Removing an entry does not erase its original conversation or task text.</p>
     </>}
   </section>;
 }

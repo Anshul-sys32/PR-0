@@ -52,8 +52,9 @@ export class AgentExecutor {
           }
         } catch (error) {
           context.signal?.throwIfAborted();
-          // Invalid question calls are handled by the ordinary tool validation path.
+          // A malformed clarification must not trigger other operations in the same response.
         }
+        return agentResultSchema.parse({ taskId: task.id, status: "blocked", summary: "The agent could not formulate a valid preference question. Please clarify your requirements in a follow-up.", filesChanged: [], tests: [], artifacts: [], blockers: ["Invalid preference clarification"], requiresApproval: false });
       }
       messages.push({ role: "assistant", content: response.content, toolCalls: response.toolCalls, providerData: response.providerData });
       for (const call of response.toolCalls) {
