@@ -319,3 +319,7 @@ Check the repository for a `LICENSE` file and its terms before redistributing or
 *An open-ended project in active development.*
 
 </div>
+
+## Support the developer
+
+[☕ Buy me a coffee](https://support.anshulchauhan405405.workers.dev/) — optional support for Anshul Chauhan's development work across all projects. The contribution page is currently in test mode; real payments are not yet enabled.
