@@ -121,6 +121,10 @@ export function Sidebar({
         <span className="nav-mark" aria-hidden="true">GH</span>
         {!collapsed && <span className="nav-label">Developer · GitHub</span>}
       </a>
+      <a className="nav-link" href="https://support.anshulchauhan405405.workers.dev/" target="_blank" rel="noopener noreferrer" aria-label="Buy me a coffee · Support the developer" title="Support the developer">
+        <span className="nav-mark" aria-hidden="true">☕</span>
+        {!collapsed && <span className="nav-label">Buy me a coffee</span>}
+      </a>
       <div className="sidebar-safety"><span className="status-dot" aria-hidden="true" />{!collapsed && <span>Local API · loopback</span>}</div>
     </>
   );
