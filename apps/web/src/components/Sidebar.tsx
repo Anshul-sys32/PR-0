@@ -117,6 +117,10 @@ export function Sidebar({
           {!conversations.length && <small>No conversations yet</small>}
         </div>
       </details>}
+      <a className="nav-link" href="https://github.com/Anshul-sys32" target="_blank" rel="noopener noreferrer" aria-label="Developer GitHub profile · Anshul-sys32" title="Developed by Anshul Chauhan · GitHub">
+        <span className="nav-mark" aria-hidden="true">GH</span>
+        {!collapsed && <span className="nav-label">Developer · GitHub</span>}
+      </a>
       <div className="sidebar-safety"><span className="status-dot" aria-hidden="true" />{!collapsed && <span>Local API · loopback</span>}</div>
     </>
   );
