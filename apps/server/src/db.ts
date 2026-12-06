@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { agentResultSchema, taskPlanSchema, type AgentResult, type AgentTask, type ProjectMemoryKind, type TaskPlan, type TaskState } from "@pr-0/shared";
 import { containsCredentialLikeValue } from "@pr-0/tool-runtime";
+import { PreferenceStore } from "./user-preferences.js";
 
 export interface Project { id: string; name: string; rootPath: string; createdAt: string }
 export interface Conversation { id: string; projectId: string; createdAt: string }
@@ -21,7 +22,8 @@ export interface PersistedTaskPlan { id: string; projectId: string; description:
 
 export class DatabaseService {
   private readonly db: DatabaseSync;
-  constructor(url: string) { const path = resolve(url.replace(/^file:/, "")); mkdirSync(dirname(path), { recursive: true }); this.db = new DatabaseSync(path); this.migrate(); }
+  readonly preferences: PreferenceStore;
+  constructor(url: string) { const path = resolve(url.replace(/^file:/, "")); mkdirSync(dirname(path), { recursive: true }); this.db = new DatabaseSync(path); this.migrate(); this.preferences = new PreferenceStore(this.db); }
   private migrate(): void { this.db.exec(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, root_path TEXT NOT NULL, created_at TEXT NOT NULL);
