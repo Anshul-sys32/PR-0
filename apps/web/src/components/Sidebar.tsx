@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 
-export type WorkspaceView = "agent" | "plans" | "files" | "terminal" | "source-control" | "todos" | "memory" | "usage" | "approvals";
+export type WorkspaceView = "agent" | "plans" | "files" | "terminal" | "source-control" | "todos" | "memory" | "usage" | "approvals" | "preferences";
 
 type ProjectOption = { id: string; name: string };
 type ConversationOption = { id: string };
@@ -43,7 +43,8 @@ function NavIcon({ view }: { view: WorkspaceView }) {
     todos: "M4 5h4v4H4z M11 7h9 M4 15h4v4H4z M11 17h9",
     memory: "M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5",
     usage: "M4 20V10h4v10 M10 20V4h4v16 M16 20v-7h4v7",
-    approvals: "M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M8 12l3 3 5-5"
+    approvals: "M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M8 12l3 3 5-5",
+    preferences: "M4 6h16 M4 12h16 M4 18h16 M8 4v4 M16 10v4 M10 16v4"
   };
   return <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[view]} /></svg>;
 }
@@ -111,7 +112,8 @@ export function Sidebar({
       { id: "memory", label: "Memory", mark: "ME" },
       { id: "usage", label: "Usage", mark: "US" }
     ] },
-    { title: "Review", items: [{ id: "approvals", label: "Approvals", mark: "AP" }] }
+    { title: "Review", items: [{ id: "approvals", label: "Approvals", mark: "AP" }] },
+    { title: "Personal", items: [{ id: "preferences", label: "Preferences", mark: "PR" }] }
   ];
   const nav = (nextView: WorkspaceView) => {
     onNavigate(nextView);
