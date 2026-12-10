@@ -38,6 +38,24 @@ export class AgentExecutor {
       context.signal?.throwIfAborted();
       context.onUsage?.(response.usage); summary = response.content;
       if (!response.toolCalls.length) break;
+      // A preference question is an explicit handoff, not a completed task.
+      // Prioritize it before any other calls in the same response.
+      const question = response.toolCalls.find(call => call.name === "preferences.ask");
+      const questionTool = tools.find(tool => tool.name === "preferences.ask");
+      if (question && questionTool && context.executeTool) {
+        try {
+          const input = questionTool.inputSchema.parse(question.input);
+          const output = await context.executeTool(question.name, input) as { question?: unknown };
+          context.signal?.throwIfAborted();
+          if (typeof output.question === "string" && output.question.trim()) {
+            return agentResultSchema.parse({ taskId: task.id, status: "blocked", summary: output.question + "\n\nReply with your preference in this conversation to continue.", filesChanged: [], tests: [], artifacts: [], blockers: ["Waiting for user preference"], requiresApproval: false });
+          }
+        } catch (error) {
+          context.signal?.throwIfAborted();
+          // A malformed clarification must not trigger other operations in the same response.
+        }
+        return agentResultSchema.parse({ taskId: task.id, status: "blocked", summary: "The agent could not formulate a valid preference question. Please clarify your requirements in a follow-up.", filesChanged: [], tests: [], artifacts: [], blockers: ["Invalid preference clarification"], requiresApproval: false });
+      }
       messages.push({ role: "assistant", content: response.content, toolCalls: response.toolCalls, providerData: response.providerData });
       for (const call of response.toolCalls) {
         context.signal?.throwIfAborted();

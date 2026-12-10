@@ -19,5 +19,8 @@ describe("agent prompt loader", () => {
     const prompt = await loadAgentPrompt(role);
     expect(prompt).toContain("specialized AI agent operating inside Project PR-0");
     expect(prompt).toContain(`ROLE: ${roleTitles[role]}`);
+    expect(prompt).toContain("SKILL: USER PREFERENCES");
+    expect(prompt).toContain("preferences.remember");
+    expect(prompt).toContain("preferences.ask");
   });
 });

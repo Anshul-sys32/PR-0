@@ -320,6 +320,10 @@ Check the repository for a `LICENSE` file and its terms before redistributing or
 
 </div>
 
+## User preference profile
+
+Open **Personal → Preferences** to view, correct, delete or export your global local profile as versioned JSON. Explicit lasting statements (e.g. "I prefer dark mode" or "I prefer concise responses") are captured on task submission and updated by category/key. For less common preferences, the running agent may use its grounded preference skill; no extra model request is made solely for preference extraction. The agent can pause with a preference question; answer it in the same conversation and create/run the follow-up task. Exact offered durable choices are saved when learning is enabled. Project memory remains independent. Learning/use can be disabled without deleting entries. Hosted preference sharing is off by default and still requires ordinary per-run hosted consent. Deleting a preference removes it from the profile, not original chat/task history.
+
 ## Support the developer
 
 [☕ Buy me a coffee](https://support.anshulchauhan405405.workers.dev/) — optional support for Anshul Chauhan's development work across all projects. The contribution page is currently in test mode; real payments are not yet enabled.
