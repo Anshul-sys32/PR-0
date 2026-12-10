@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { Sidebar, type WorkspaceView } from "./components/Sidebar.js";
 import { ApprovalInbox, TaskQueuePanel } from "./components/WorkspacePanels.js";
 import { MessageText } from "./components/MessageText.js";
+import { UserPreferences } from "./components/UserPreferences.js";
 import "./styles.css";
 import "./workspace.css";
 import "./ui.css";
@@ -252,7 +253,7 @@ function App() {
     setTasks((current) => current.map((item) => item.id === task.id ? { ...item, status: "running" } : item));
     setStatus(`${providerId} model is executing…`);
     try {
-      const data = await api<{ result?: { summary: string }; provider?: string; model?: string; cancelled?: boolean }>(`/tasks/${task.id}/run`, { method: "POST", body: JSON.stringify({ providerId, ...(modelId.trim() ? { modelId: modelId.trim() } : {}), hostedConsent, localOnly, freeOnly, fallbackProviders }) });
+      const data = await api<{ result?: { summary: string; status?: string }; provider?: string; model?: string; cancelled?: boolean }>(`/tasks/${task.id}/run`, { method: "POST", body: JSON.stringify({ providerId, ...(modelId.trim() ? { modelId: modelId.trim() } : {}), hostedConsent, localOnly, freeOnly, fallbackProviders }) });
       if (data.cancelled) {
         setStatus("Task cancelled.");
         await load();
@@ -260,7 +261,7 @@ function App() {
       }
       if (!data.result || !data.provider || !data.model) throw new Error("The server returned an incomplete task result");
       setResult(data.result.summary);
-      setStatus(`Task completed with ${data.provider} / ${data.model}.`);
+      setStatus(data.result.status === "blocked" ? "Task paused or blocked — review the agent response." : `Task ${data.result.status === "failed" ? "failed" : "completed"} with ${data.provider} / ${data.model}.`);
       await load();
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Execution failed");
@@ -548,7 +549,7 @@ function App() {
     : providerId === "ollama"
       ? `Ollama · ${activeProvider?.status === "connected" ? modelId.trim() || activeProvider.defaultModel || "select a model" : activeProvider?.status?.replaceAll("_", " ") ?? "checking"}`
       : `${providerId} · ${modelId.trim() || activeProvider?.defaultModel || "model required"}`;
-  const pageTitles: Record<WorkspaceView, string> = { agent: "Agent", plans: "Plans & tasks", files: "Files", terminal: "Terminal", "source-control": "Source control", todos: "TODOs", memory: "Project memory", usage: "Model usage", approvals: "Approvals" };
+  const pageTitles: Record<WorkspaceView, string> = { agent: "Agent", plans: "Plans & tasks", files: "Files", terminal: "Terminal", "source-control": "Source control", todos: "TODOs", memory: "Project memory", usage: "Model usage", approvals: "Approvals", preferences: "User preferences" };
   const tasksById = new Map(tasks.map((task) => [task.id, task]));
   const dependentsByTaskId = new Map<string, string[]>();
   for (const task of tasks) for (const dependencyId of task.dependencies ?? []) {
@@ -618,7 +619,7 @@ function App() {
                 {activeProvider?.capabilities && optionsPage === "model" && <p className="provider-capabilities">Capabilities: tool calling {activeProvider.capabilities.toolCalling ? "supported" : "unsupported"}; streaming {activeProvider.capabilities.streaming ? "supported" : "not used"}; cancellation {activeProvider.capabilities.supportsCancellation ? "supported" : "unsupported"}{activeProvider.capabilities.maxContextTokens ? `; context up to ${activeProvider.capabilities.maxContextTokens.toLocaleString()} tokens` : ""}.</p>}
                 </div>
               </details>
-                {hostedRouteSelected && <label className="hosted-consent"><input aria-label="Authorize hosted provider data sharing for this run" type="checkbox" checked={hostedConsent} onChange={(event) => setHostedConsent(event.target.checked)} /> I authorize this task or plan run to send task text, conversation history, project memory, and model-requested file/tool results to the selected hosted provider and any fallback I allowed. Consent is cleared after this request.</label>}
+                {hostedRouteSelected && <label className="hosted-consent"><input aria-label="Authorize hosted provider data sharing for this run" type="checkbox" checked={hostedConsent} onChange={(event) => setHostedConsent(event.target.checked)} /> I authorize this task or plan run to send task text, conversation history, project memory, saved preferences (only if enabled for hosted sharing), and model-requested file/tool results to the selected hosted provider and any fallback I allowed. Consent is cleared after this request.</label>}
                 {activeProvider?.error && <p className="inline-warning" role="status">{activeProvider.error}</p>}
                 {providerId !== "mock" && !providerReady && <p className="inline-warning" role="status">{providerBlockedReason()} No provider fallback will be selected.</p>}
               <label className="sr-only" htmlFor="task-prompt">Development task</label>
@@ -647,6 +648,8 @@ function App() {
         {activeView === "todos" && <section className="tool-view"><div className="view-intro"><p className="eyebrow">PROJECT</p><h2>TODOs</h2><p>Manual project TODOs are separate from agent task execution.</p></div><section className="tool-section"><div className="todo-tools"><label>Title<input aria-label="TODO title" value={todoTitle} onChange={(event) => setTodoTitle(event.target.value)} placeholder="TODO title" /></label><label>Description<input aria-label="TODO description" value={todoDescription} onChange={(event) => setTodoDescription(event.target.value)} placeholder="What needs doing?" /></label><label>Priority<input aria-label="TODO priority" type="number" min="0" max="100" value={todoPriority} onChange={(event) => setTodoPriority(Number(event.target.value))} /></label><label>Acceptance criteria<textarea aria-label="TODO criteria" value={todoCriteria} onChange={(event) => setTodoCriteria(event.target.value)} placeholder="One criterion per line" /></label><div className="form-actions"><button className="primary-button" disabled={!todoTitle.trim()} onClick={() => void saveTodo()} type="button">{editingTodoId ? "Save TODO" : "Add TODO"}</button>{editingTodoId && <button className="secondary-button" onClick={() => { setEditingTodoId(undefined); setTodoTitle(""); setTodoDescription(""); setTodoPriority(0); setTodoCriteria(""); }} type="button">Cancel edit</button>}</div></div></section><div className="todo-list">{todos.length ? todos.map((todo) => <article className="todo-item" key={todo.id}><div><b>{todo.title}</b><small>{todo.description || "No description"} · Priority {todo.priority} · {todo.status}</small>{todo.acceptanceCriteria.map((criterion) => <small key={criterion}>- {criterion}</small>)}</div><div className="approval-actions"><button onClick={() => editTodo(todo)} type="button">Edit</button><button onClick={() => void updateTodoStatus(todo)} type="button">{todo.status === "open" ? "Complete" : "Reopen"}</button><button onClick={() => void deleteTodo(todo)} type="button">Delete</button></div></article>) : <div className="empty-state">No TODOs yet. Add a task to track a project-level follow-up.</div>}</div></section>}
 
         {activeView === "memory" && <section className="tool-view"><div className="view-intro"><p className="eyebrow">PROJECT CONTEXT</p><h2>Project memory</h2><p>Store verified facts, decisions, or outcomes. Credential-like values are rejected by the server.</p></div><section className="tool-section"><div className="memory-form"><label>Note type<select aria-label="Memory type" value={memoryKind} onChange={(event) => setMemoryKind(event.target.value as MemoryNote["kind"])}><option value="fact">Fact</option><option value="decision">Decision</option><option value="outcome">Outcome</option></select></label><label>Verified project note<textarea aria-label="Project memory content" value={memoryContent} onChange={(event) => setMemoryContent(event.target.value)} placeholder="Record a verified project note" /></label><div className="form-actions"><button className="primary-button" disabled={!memoryContent.trim()} onClick={() => void saveMemory()} type="button">{editingMemoryId ? "Save note" : "Add note"}</button>{editingMemoryId && <button className="secondary-button" onClick={() => { setEditingMemoryId(undefined); setMemoryContent(""); }} type="button">Cancel edit</button>}</div></div></section><div className="memory-list">{memories.length ? memories.map((memory) => <article className="memory-item" key={memory.id}><div><small>{memory.kind} · updated {new Date(memory.updatedAt).toLocaleString()}</small><p>{memory.content}</p></div><div className="approval-actions"><button onClick={() => editMemory(memory)} type="button">Edit</button><button onClick={() => void deleteMemory(memory)} type="button">Delete</button></div></article>) : <div className="empty-state">No project memory yet.</div>}</div></section>}
+
+        {activeView === "preferences" && <UserPreferences api={api} />}
 
         {activeView === "usage" && <section className="tool-view"><div className="view-intro"><p className="eyebrow">PROJECT</p><h2>Model usage</h2><p>Provider-reported usage and cost estimates; these are not billing records.</p></div>{usage ? <div className="usage-grid"><article><small>Requests</small><strong>{usage.requests}</strong></article><article><small>Input tokens</small><strong>{usage.inputTokens.toLocaleString()}</strong></article><article><small>Output tokens</small><strong>{usage.outputTokens.toLocaleString()}</strong></article><article><small>Estimated cost</small><strong>${usage.estimatedCostUsd.toFixed(4)}</strong></article><p>{usage.unknownCostRequests} requests have unknown cost.</p></div> : <div className="empty-state">Usage data is not available for this workspace.</div>}</section>}
       </main>

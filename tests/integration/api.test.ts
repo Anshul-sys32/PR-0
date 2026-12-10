@@ -100,6 +100,35 @@ let app: FastifyInstance; let directory: string;
 beforeAll(async () => { directory = mkdtempSync(join(tmpdir(), "pr0-test-")); app = await createApp({ NODE_ENV: "test", HOST: "127.0.0.1", PORT: 0, FRONTEND_ORIGIN: "http://localhost:5173", DATABASE_URL: `file:${join(directory, "test.db")}`, PR0_WORKSPACE_ROOT: directory, DEFAULT_AGENT_MODE: "supervised", DEFAULT_TASK_TIMEOUT_MS: 10_000, MAX_CONCURRENT_TASKS: 3, MAX_TOOL_STEPS_PER_TASK: 40 }, undefined, [new AbortableTestAdapter()]); });
 afterAll(async () => { await app.close(); rmSync(directory, { recursive: true, force: true }); });
 describe("local workflow", () => {
+  it("captures explicit preferences across workspaces and includes them in a local model request", async () => {
+    const adapter = new RecordingModelAdapter();
+    const preferenceApp = await createApp({ NODE_ENV: "test", HOST: "127.0.0.1", PORT: 0, FRONTEND_ORIGIN: "http://localhost:5173", DATABASE_URL: `file:${join(directory, "preferences.db")}`, PR0_WORKSPACE_ROOT: directory, DEFAULT_AGENT_MODE: "supervised", DEFAULT_TASK_TIMEOUT_MS: 10_000, MAX_CONCURRENT_TASKS: 3, MAX_TOOL_STEPS_PER_TASK: 40 }, undefined, [adapter]);
+    try {
+      const first = (await preferenceApp.inject({ method: "POST", url: "/api/projects", payload: { name: "pref-first", rootPath: directory } })).json().project;
+      const second = (await preferenceApp.inject({ method: "POST", url: "/api/projects", payload: { name: "pref-second", rootPath: directory } })).json().project;
+      const conversation = (await preferenceApp.inject({ method: "POST", url: "/api/conversations", payload: { projectId: first.id } })).json().conversation;
+      await preferenceApp.inject({ method: "POST", url: `/api/conversations/${conversation.id}/messages`, payload: { content: "I prefer dark mode." } });
+      await preferenceApp.inject({ method: "POST", url: `/api/conversations/${conversation.id}/messages`, payload: { content: "I prefer light mode." } });
+      const profile = (await preferenceApp.inject("/api/preferences")).json();
+      expect(profile.categories.ui_ux).toHaveLength(1);
+      expect(profile.categories.ui_ux[0]).toMatchObject({ key: "theme", value: "light mode" });
+      const task = (await preferenceApp.inject({ method: "POST", url: `/api/projects/${second.id}/tasks`, payload: { title: "Design dashboard", description: "Design a dashboard theme" } })).json().task;
+      const result = await preferenceApp.inject({ method: "POST", url: `/api/tasks/${task.id}/run`, payload: { providerId: "ollama", modelId: "test-model" } });
+      expect(result.statusCode).toBe(200);
+      expect(adapter.requests[0]?.messages[0]?.content).toContain('"key":"theme","value":"light mode"');
+      expect(adapter.requests[0]?.system).toContain("SKILL: USER PREFERENCES");
+      const edited = await preferenceApp.inject({ method: "PUT", url: "/api/preferences/ui_ux/theme", payload: { value: "dark mode" } });
+      expect(edited.json().categories.ui_ux[0].source).toBe("user");
+      const exported = await preferenceApp.inject("/api/preferences/export");
+      expect(exported.headers["content-disposition"]).toContain("pr0-user-preferences.json");
+      expect(exported.json().schemaVersion).toBe(1);
+      expect(exported.json().categories.ui_ux[0].value).toBe("dark mode");
+      const invalid = await preferenceApp.inject({ method: "PUT", url: "/api/preferences/other/secret_value", payload: { value: "password=example-secret" } });
+      expect(invalid.statusCode).toBe(400);
+      const deleted = await preferenceApp.inject({ method: "DELETE", url: "/api/preferences/ui_ux/theme" });
+      expect(deleted.json().categories.ui_ux).toEqual([]);
+    } finally { await preferenceApp.close(); }
+  });
   it("reports live local-provider availability and discovered models without API credentials", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ models: [{ name: "qwen2.5-coder:7b" }] }), { status: 200 }));
     const providerApp = await createApp({ NODE_ENV: "test", HOST: "127.0.0.1", PORT: 0, FRONTEND_ORIGIN: "http://localhost:5173", DATABASE_URL: `file:${join(directory, "provider-status.db")}`, PR0_WORKSPACE_ROOT: directory, DEFAULT_AGENT_MODE: "supervised", DEFAULT_TASK_TIMEOUT_MS: 10_000, MAX_CONCURRENT_TASKS: 2, MAX_TOOL_STEPS_PER_TASK: 40 }, undefined, [new OllamaAdapter("http://127.0.0.1:11434", fetcher)]);

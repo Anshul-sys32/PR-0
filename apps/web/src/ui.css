@@ -389,3 +389,22 @@ small { color: var(--muted); line-height: 1.45; }
   .agent-queue .activity-panel { min-height: 0; height: auto; }
   .options-content { max-height: min(40dvh, 320px); }
 }
+
+/* User preference profile — global, separate from workspace memory. */
+.preferences-controls { display: grid; gap: 14px; }
+.preferences-controls .preference-switch { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: var(--text); }
+.preference-switch input[type="checkbox"] { width: 16px; min-height: 16px; flex: 0 0 16px; margin: 2px 0 0; accent-color: var(--accent); }
+.preference-switch small { display: block; font-size: 11px; margin-top: 4px; }
+.preference-categories { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.preference-detail-title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.preference-detail-title h3 { flex: 1; margin: 0; }
+.preference-entry { min-width: 0; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--border); padding: 13px 0; }
+.preference-entry:last-child { border-bottom: 0; }
+.preference-entry-copy { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.preference-entry-copy b { display: block; }
+.preference-entry-copy p { margin: 6px 0; color: var(--text); font-size: 13px; white-space: pre-wrap; }
+.preference-entry-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.preference-editor { display: grid; gap: 10px; margin-block: 12px; }
+.preference-editor textarea { min-height: 76px; resize: vertical; }
+.preference-key { font-family: ui-monospace, monospace; }
+@media (max-width: 520px) { .preference-categories { grid-template-columns: 1fr; } }
